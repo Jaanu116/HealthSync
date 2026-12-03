@@ -1,0 +1,6 @@
+{
+  "name": "HealthSync",
+  "description": "Portfolio demonstration healthcare appointment booking platform with Firebase Authentication, Firestore, and an AI scheduling assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

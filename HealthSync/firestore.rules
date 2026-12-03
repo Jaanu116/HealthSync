@@ -1,0 +1,308 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitive Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlotKey(slotKey) {
+      return slotKey is string
+        && slotKey.size() >= 10
+        && slotKey.size() <= 100
+        && slotKey.matches('^[a-z0-9\\-]+_\\d{4}-\\d{2}-\\d{2}_[0-9]{4}(am|pm)$');
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 5
+        && email.size() <= 120
+        && email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidDoctorId(doctorId) {
+      return doctorId is string && doctorId in [
+        'dr-vikram-sharma',
+        'dr-sarah-jenkins',
+        'dr-david-adebayo',
+        'dr-priya-nair',
+        'dr-samuel-chen'
+      ];
+    }
+
+    function expectedDoctorName(doctorId) {
+      return doctorId == 'dr-vikram-sharma' ? 'Dr. Vikram Sharma' :
+             doctorId == 'dr-sarah-jenkins' ? 'Dr. Sarah Jenkins' :
+             doctorId == 'dr-david-adebayo' ? 'Dr. David Adebayo' :
+             doctorId == 'dr-priya-nair' ? 'Dr. Priya Nair' :
+             'Dr. Samuel Chen';
+    }
+
+    function expectedSpecialization(doctorId) {
+      return doctorId == 'dr-vikram-sharma' ? 'Cardiology' :
+             doctorId == 'dr-sarah-jenkins' ? 'Dermatology' :
+             doctorId == 'dr-david-adebayo' ? 'General Medicine' :
+             doctorId == 'dr-priya-nair' ? 'Pediatrics' :
+             'Orthopedics';
+    }
+
+    function expectedClinicLocation(doctorId) {
+      return doctorId == 'dr-vikram-sharma' ? 'Wing A · Suite 204' :
+             doctorId == 'dr-sarah-jenkins' ? 'Wing B · Suite 112' :
+             doctorId == 'dr-david-adebayo' ? 'Wing A · Suite 105' :
+             doctorId == 'dr-priya-nair' ? 'Wing C · Suite 301' :
+             'Wing B · Suite 218';
+    }
+
+    function isValidSpecialization(spec) {
+      return spec is string && spec in [
+        'Cardiology',
+        'Dermatology',
+        'General Medicine',
+        'Pediatrics',
+        'Orthopedics'
+      ];
+    }
+
+    function isValidTimeSlot(slot) {
+      return slot is string && slot in [
+        '09:00 AM',
+        '09:30 AM',
+        '10:30 AM',
+        '11:30 AM',
+        '02:00 PM',
+        '03:00 PM',
+        '04:00 PM',
+        '04:30 PM'
+      ];
+    }
+
+    function timeCode(slot) {
+      return slot == '09:00 AM' ? '0900am' :
+             slot == '09:30 AM' ? '0930am' :
+             slot == '10:30 AM' ? '1030am' :
+             slot == '11:30 AM' ? '1130am' :
+             slot == '02:00 PM' ? '0200pm' :
+             slot == '03:00 PM' ? '0300pm' :
+             slot == '04:00 PM' ? '0400pm' :
+             '0430pm';
+    }
+
+    function hasDateFormat(dateStr) {
+      return dateStr is string
+        && dateStr.size() == 10
+        && dateStr.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidCalendarDateParts(dateStr) {
+      let y = int(dateStr[0:4]);
+      let m = int(dateStr[5:7]);
+      let d = int(dateStr[8:10]);
+      let isLeap = (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);
+      let maxDays = m == 2 ? (isLeap ? 29 : 28) :
+                    (m in [4, 6, 9, 11] ? 30 : 31);
+      return y >= 2024 && y <= 2100
+        && m >= 1 && m <= 12
+        && d >= 1 && d <= maxDays;
+    }
+
+    function isValidCalendarDate(dateStr) {
+      return hasDateFormat(dateStr) && isValidCalendarDateParts(dateStr);
+    }
+
+    function isWithinBookingWindow(dateStr) {
+      let y = int(dateStr[0:4]);
+      let m = int(dateStr[5:7]);
+      let d = int(dateStr[8:10]);
+      let apptDateUtc = timestamp.date(y, m, d);
+      // Enforces future-or-today date and <= 60-day booking window across client timezones
+      return apptDateUtc >= request.time - duration.value(36, 'h')
+        && apptDateUtc <= request.time + duration.value(62, 'd');
+    }
+
+    // 3. Entity Validation Blueprints (Anti-Update-Gap)
+    function isValidPatientProfile(data, patientId) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'preferredContact', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'email', 'preferredContact', 'schedulingNote', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == patientId
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80
+        && isValidEmail(data.email)
+        && data.email == request.auth.token.email
+        && data.preferredContact is string && data.preferredContact in ['Email', 'Phone Call (Demo)', 'SMS Reminder (Demo)']
+        && (!('schedulingNote' in data) || (data.schedulingNote is string && data.schedulingNote.size() <= 160))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppointment(data, appointmentId) {
+      return data.keys().hasAll([
+          'id', 'patientId', 'patientName', 'patientEmail',
+          'doctorId', 'doctorName', 'specialization', 'clinicLocation',
+          'appointmentDate', 'timeSlot', 'slotKey', 'visitType',
+          'reasonForVisit', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'patientId', 'patientName', 'patientEmail',
+          'doctorId', 'doctorName', 'specialization', 'clinicLocation',
+          'appointmentDate', 'timeSlot', 'slotKey', 'visitType',
+          'reasonForVisit', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == appointmentId
+        && isValidId(data.patientId)
+        && data.patientId == request.auth.uid
+        && data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 80
+        && isValidEmail(data.patientEmail)
+        && data.patientEmail == request.auth.token.email
+        && isValidDoctorId(data.doctorId)
+        && data.doctorName == expectedDoctorName(data.doctorId)
+        && isValidSpecialization(data.specialization)
+        && data.specialization == expectedSpecialization(data.doctorId)
+        && data.clinicLocation == expectedClinicLocation(data.doctorId)
+        && isValidCalendarDate(data.appointmentDate)
+        && isValidTimeSlot(data.timeSlot)
+        && isValidSlotKey(data.slotKey)
+        && data.slotKey == data.doctorId + '_' + data.appointmentDate + '_' + timeCode(data.timeSlot)
+        && data.visitType is string && data.visitType in ['In-Person Clinic Visit', 'Video Consultation (Demo)']
+        && data.reasonForVisit is string && data.reasonForVisit.size() >= 3 && data.reasonForVisit.size() <= 200
+        && data.status is string && data.status in ['upcoming', 'completed', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBookedSlot(data, slotKey) {
+      return data.keys().hasAll(['slotKey', 'doctorId', 'appointmentDate', 'timeSlot', 'appointmentId', 'patientId', 'createdAt'])
+        && data.keys().hasOnly(['slotKey', 'doctorId', 'appointmentDate', 'timeSlot', 'appointmentId', 'patientId', 'createdAt'])
+        && isValidSlotKey(data.slotKey)
+        && data.slotKey == slotKey
+        && isValidDoctorId(data.doctorId)
+        && isValidCalendarDate(data.appointmentDate)
+        && isValidTimeSlot(data.timeSlot)
+        && data.slotKey == data.doctorId + '_' + data.appointmentDate + '_' + timeCode(data.timeSlot)
+        && isValidId(data.appointmentId)
+        && isValidId(data.patientId)
+        && data.patientId == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    // 4. Collection Rules
+
+    // Patients: Strict PII Isolation (owner-only get, create, update; no list, no delete)
+    match /patients/{patientId} {
+      allow get: if isValidId(patientId) && isOwner(patientId);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(patientId)
+        && isOwner(patientId)
+        && isValidPatientProfile(incoming(), patientId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(patientId)
+        && isOwner(patientId)
+        && isValidPatientProfile(incoming(), patientId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'preferredContact', 'schedulingNote', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Appointments: Owner-only get, list (Query Enforcer), atomic create, terminal-locked status update
+    match /appointments/{appointmentId} {
+      allow get: if isVerified()
+        && isValidId(appointmentId)
+        && existing().patientId == request.auth.uid;
+
+      allow list: if isVerified()
+        && resource.data.patientId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(appointmentId)
+        && isValidAppointment(incoming(), appointmentId)
+        && isWithinBookingWindow(incoming().appointmentDate)
+        && incoming().status == 'upcoming'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/bookedSlots/$(incoming().slotKey))
+        && getAfter(/databases/$(database)/documents/bookedSlots/$(incoming().slotKey)).data.appointmentId == appointmentId
+        && getAfter(/databases/$(database)/documents/bookedSlots/$(incoming().slotKey)).data.patientId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/bookedSlots/$(incoming().slotKey)).data.doctorId == incoming().doctorId
+        && getAfter(/databases/$(database)/documents/bookedSlots/$(incoming().slotKey)).data.appointmentDate == incoming().appointmentDate
+        && getAfter(/databases/$(database)/documents/bookedSlots/$(incoming().slotKey)).data.timeSlot == incoming().timeSlot
+        && getAfter(/databases/$(database)/documents/bookedSlots/$(incoming().slotKey)).data.slotKey == incoming().slotKey;
+
+      allow update: if isVerified()
+        && isValidId(appointmentId)
+        && isValidAppointment(incoming(), appointmentId)
+        && existing().patientId == request.auth.uid
+        && existing().status == 'upcoming'
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          // Action: Cancel Appointment (frees bookedSlot atomically)
+          (incoming().status == 'cancelled' && !existsAfter(/databases/$(database)/documents/bookedSlots/$(existing().slotKey))) ||
+          // Action: Complete Demo Visit (frees bookedSlot atomically)
+          (incoming().status == 'completed' && !existsAfter(/databases/$(database)/documents/bookedSlots/$(existing().slotKey)))
+        );
+
+      allow delete: if false;
+    }
+
+    // BookedSlots: Non-PII atomic slot reservations (deterministic get only, no list)
+    match /bookedSlots/{slotKey} {
+      allow get: if isVerified() && isValidSlotKey(slotKey);
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidSlotKey(slotKey)
+        && isValidBookedSlot(incoming(), slotKey)
+        && isWithinBookingWindow(incoming().appointmentDate)
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId))
+        && getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.patientId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.status == 'upcoming'
+        && getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.doctorId == incoming().doctorId
+        && getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.appointmentDate == incoming().appointmentDate
+        && getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.timeSlot == incoming().timeSlot
+        && getAfter(/databases/$(database)/documents/appointments/$(incoming().appointmentId)).data.slotKey == slotKey;
+
+      allow update: if false;
+
+      allow delete: if isVerified()
+        && isValidSlotKey(slotKey)
+        && existing().patientId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/appointments/$(existing().appointmentId)).data.status in ['cancelled', 'completed'];
+    }
+  }
+}

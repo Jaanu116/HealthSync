@@ -1,0 +1,289 @@
+{
+  "entities": {
+    "PatientProfile": {
+      "title": "PatientProfile",
+      "description": "Demonstration patient profile storing non-medical contact preferences for HealthSync.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the patient.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Patient display name.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Patient email address.",
+          "minLength": 5,
+          "maxLength": 120,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "preferredContact": {
+          "type": "string",
+          "description": "Preferred appointment reminder channel.",
+          "enum": ["Email", "Phone Call (Demo)", "SMS Reminder (Demo)"]
+        },
+        "schedulingNote": {
+          "type": "string",
+          "description": "Optional non-medical scheduling preference.",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "fullName", "email", "preferredContact", "createdAt", "updatedAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Booked demonstration healthcare appointment between a patient and a fictional specialist.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique appointment identifier matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "patientId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the patient who owns the appointment.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "patientName": {
+          "type": "string",
+          "description": "Patient name for display on appointment confirmation.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "patientEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Patient email for appointment confirmation.",
+          "minLength": 5,
+          "maxLength": 120,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "doctorId": {
+          "type": "string",
+          "description": "Identifier of the fictional demonstration doctor.",
+          "enum": [
+            "dr-vikram-sharma",
+            "dr-sarah-jenkins",
+            "dr-david-adebayo",
+            "dr-priya-nair",
+            "dr-samuel-chen"
+          ]
+        },
+        "doctorName": {
+          "type": "string",
+          "description": "Full name of the demonstration doctor.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "specialization": {
+          "type": "string",
+          "description": "Medical specialization of the doctor.",
+          "enum": [
+            "Cardiology",
+            "Dermatology",
+            "General Medicine",
+            "Pediatrics",
+            "Orthopedics"
+          ]
+        },
+        "clinicLocation": {
+          "type": "string",
+          "description": "Demonstration clinic wing or room.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "appointmentDate": {
+          "type": "string",
+          "description": "Appointment date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "timeSlot": {
+          "type": "string",
+          "description": "Selected clinic time slot.",
+          "enum": [
+            "09:00 AM",
+            "09:30 AM",
+            "10:30 AM",
+            "11:30 AM",
+            "02:00 PM",
+            "03:00 PM",
+            "04:00 PM",
+            "04:30 PM"
+          ]
+        },
+        "slotKey": {
+          "type": "string",
+          "description": "Deterministic key linking to bookedSlots document.",
+          "minLength": 10,
+          "maxLength": 100,
+          "pattern": "^[a-z0-9\\-]+_\\d{4}-\\d{2}-\\d{2}_[0-9]{4}(am|pm)$"
+        },
+        "visitType": {
+          "type": "string",
+          "description": "Consultation format.",
+          "enum": ["In-Person Clinic Visit", "Video Consultation (Demo)"]
+        },
+        "reasonForVisit": {
+          "type": "string",
+          "description": "Brief general visit topic (non-diagnostic).",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "description": "Lifecycle status of the appointment.",
+          "enum": ["upcoming", "completed", "cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "patientId",
+        "patientName",
+        "patientEmail",
+        "doctorId",
+        "doctorName",
+        "specialization",
+        "clinicLocation",
+        "appointmentDate",
+        "timeSlot",
+        "slotKey",
+        "visitType",
+        "reasonForVisit",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BookedSlot": {
+      "title": "BookedSlot",
+      "description": "Non-PII reservation lock preventing double-booking of a doctor time slot.",
+      "type": "object",
+      "properties": {
+        "slotKey": {
+          "type": "string",
+          "description": "Deterministic slot reservation ID.",
+          "minLength": 10,
+          "maxLength": 100,
+          "pattern": "^[a-z0-9\\-]+_\\d{4}-\\d{2}-\\d{2}_[0-9]{4}(am|pm)$"
+        },
+        "doctorId": {
+          "type": "string",
+          "description": "Doctor identifier.",
+          "enum": [
+            "dr-vikram-sharma",
+            "dr-sarah-jenkins",
+            "dr-david-adebayo",
+            "dr-priya-nair",
+            "dr-samuel-chen"
+          ]
+        },
+        "appointmentDate": {
+          "type": "string",
+          "description": "Date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "timeSlot": {
+          "type": "string",
+          "description": "Reserved time slot.",
+          "enum": [
+            "09:00 AM",
+            "09:30 AM",
+            "10:30 AM",
+            "11:30 AM",
+            "02:00 PM",
+            "03:00 PM",
+            "04:00 PM",
+            "04:30 PM"
+          ]
+        },
+        "appointmentId": {
+          "type": "string",
+          "description": "Linked appointment document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "patientId": {
+          "type": "string",
+          "description": "UID of the patient holding the reservation.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": [
+        "slotKey",
+        "doctorId",
+        "appointmentDate",
+        "timeSlot",
+        "appointmentId",
+        "patientId",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/patients/{patientId}": {
+      "schema": {
+        "$ref": "#/entities/PatientProfile"
+      },
+      "description": "Owner-only demonstration patient profiles keyed by Firebase Auth UID."
+    },
+    "/appointments/{appointmentId}": {
+      "schema": {
+        "$ref": "#/entities/Appointment"
+      },
+      "description": "Patient-owned demonstration appointment records."
+    },
+    "/bookedSlots/{slotKey}": {
+      "schema": {
+        "$ref": "#/entities/BookedSlot"
+      },
+      "description": "Atomic non-PII slot lock documents preventing double booking."
+    }
+  }
+}
